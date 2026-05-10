@@ -1,0 +1,301 @@
+<Uu5Bricks.Section header="Software Solution" headerSeparator headerSeparatorColorScheme="blue">
+  <Uu5Bricks.InfoBlock icon="uugds-check-circle-solid" colorScheme="positive">
+    <UU5.RichText.Block uu5string="<uu5string/><UU5.Bricks.P nestingLevel=\"smallBox\"><strong>SmartLock IoT Node — door-side firmware for the SmartLock access-control system.</strong></UU5.Bricks.P><UU5.Bricks.P nestingLevel=\"smallBox\">Reads RFID cards, asks the gateway over LoRa P2P whether the card is allowed, and on <em>granted</em> drives a servo to release the lock. Every tap and outcome is reported back to the gateway for the audit trail.</UU5.Bricks.P><UU5.Bricks.P nestingLevel=\"smallBox\">Runs on STM32L412KBUx under FreeRTOS (CMSIS-OS v2). Two cooperative tasks: <strong>InternalTask</strong> owns the lock domain, <strong>CommTask</strong> owns the LoRa link. A unified message — <code>card_event_t</code> — serves as both authorization request and audit-log entry, correlated by a shared sequence number.</UU5.Bricks.P>"/>
+  </Uu5Bricks.InfoBlock>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>Hardware</h3>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"MCU\", \"STM32L412KBUx, Cortex-M4F, 80 MHz, 128 KB flash, 40 KB RAM\", \"—\"], \"style\": {}},
+  {\"value\": [\"RFID\", \"NXP MFRC522\", \"SPI1, 8-bit, mode 0, 5 MHz\"], \"style\": {}},
+  {\"value\": [\"Wireless\", \"Seeed LoRa-E5 mini\", \"USART1 @ 115 200, AT command set, LoRa P2P\"], \"style\": {}},
+  {\"value\": [\"Actuator\", \"SG90-class servo\", \"TIM2 CH1 PWM, 50 Hz\"], \"style\": {}},
+  {\"value\": [\"LED\", \"Green LD3\", \"GPIO PB3\"], \"style\": {}},
+  {\"value\": [\"Time\", \"On-chip RTC\", \"LSE 32.768 kHz\"], \"style\": {}},
+  {\"value\": [\"Reliability\", \"On-chip IWDG\", \"~8 s timeout\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Function\"},
+  {\"header\": \"Component\"},
+  {\"header\": \"Interface\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>Out of scope</h3>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"No on-device allow-list\", \"Every decision comes from the gateway\"], \"style\": {}},
+  {\"value\": [\"No log persistence across power loss\", \"Queues are RAM-only\"], \"style\": {}},
+  {\"value\": [\"No link authentication\", \"Frames are CRC-checked but unsigned; HMAC is the recommended next iteration\"], \"style\": {}},
+  {\"value\": [\"No LoRaWAN\", \"Module runs in raw P2P (AT+MODE=TEST)\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Limitation\"},
+  {\"header\": \"Reason\"}
+]" stripedRows=false/>
+</Uu5Bricks.Section>
+
+<Uu5Bricks.Section header="Architecture" headerSeparator headerSeparatorColorScheme="blue">
+  <UuBml.Draw.Diagram value="<uu5json/>{
+  \"id\": \"a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4\",
+  \"size\": { \"width\": 1280, \"height\": 800 },
+  \"editMode\": { \"frameVisible\": true, \"gridVisible\": true, \"socketsVisible\": false, \"plugsVisible\": false, \"anchorsVisible\": false, \"consoleVisible\": false },
+  \"presentationMode\": { \"frameVisible\": false, \"gridVisible\": false, \"socketsVisible\": false, \"plugsVisible\": false, \"anchorsVisible\": false },
+  \"elementMap\": {
+    \"e10001a1\": {
+      \"id\": \"e10001a1\", \"elementType\": \"Icon\", \"sourceUuBmlStencil\": \"uuappcommon\", \"uuBmlIconCode\": \"uuapp\",
+      \"position\": { \"x\": 200, \"y\": 300 }, \"uuIdentity\": null, \"text\": \"InternalTask\", \"searchKey\": \"\",
+      \"textHidden\": false, \"textWidth\": 192, \"importance\": \"high\", \"plural\": false, \"state\": {}, \"label\": {},
+      \"topPointList\": [\"t1010101\",\"t1010102\",\"t1010103\",\"t1010104\",\"t1010105\",\"t1010106\",\"t1010107\",\"t1010108\",\"t1010109\"],
+      \"rightPointList\": [\"r1010101\",\"r1010102\",\"r1010103\",\"r1010104\",\"r1010105\",\"r1010106\",\"r1010107\",\"r1010108\",\"r1010109\"],
+      \"leftPointList\": [\"l1010101\",\"l1010102\",\"l1010103\",\"l1010104\",\"l1010105\",\"l1010106\",\"l1010107\",\"l1010108\",\"l1010109\"],
+      \"bottomPointList\": [\"b1010101\",\"b1010102\",\"b1010103\",\"b1010104\",\"b1010105\",\"b1010106\",\"b1010107\",\"b1010108\",\"b1010109\"],
+      \"textBackgroundVisible\": false,
+      \"pluggedSocketsMap\": {
+        \"r1010101\": [{ \"elementId\": \"c1000101\", \"plugId\": \"p1000101s\" }, { \"elementId\": \"c1000201\", \"plugId\": \"p1000201e\" }],
+        \"b1010101\": [{ \"elementId\": \"c1000301\", \"plugId\": \"p1000301s\" }],
+        \"b1010102\": [{ \"elementId\": \"c1000401\", \"plugId\": \"p1000401s\" }]
+      }
+    },
+    \"e10002a1\": {
+      \"id\": \"e10002a1\", \"elementType\": \"Icon\", \"sourceUuBmlStencil\": \"uuappcommon\", \"uuBmlIconCode\": \"uuapp\",
+      \"position\": { \"x\": 700, \"y\": 300 }, \"uuIdentity\": null, \"text\": \"CommTask\", \"searchKey\": \"\",
+      \"textHidden\": false, \"textWidth\": 192, \"importance\": \"high\", \"plural\": false, \"state\": {}, \"label\": {},
+      \"topPointList\": [\"t1020101\",\"t1020102\",\"t1020103\",\"t1020104\",\"t1020105\",\"t1020106\",\"t1020107\",\"t1020108\",\"t1020109\"],
+      \"rightPointList\": [\"r1020101\",\"r1020102\",\"r1020103\",\"r1020104\",\"r1020105\",\"r1020106\",\"r1020107\",\"r1020108\",\"r1020109\"],
+      \"leftPointList\": [\"l1020101\",\"l1020102\",\"l1020103\",\"l1020104\",\"l1020105\",\"l1020106\",\"l1020107\",\"l1020108\",\"l1020109\"],
+      \"bottomPointList\": [\"b1020101\",\"b1020102\",\"b1020103\",\"b1020104\",\"b1020105\",\"b1020106\",\"b1020107\",\"b1020108\",\"b1020109\"],
+      \"textBackgroundVisible\": false,
+      \"pluggedSocketsMap\": {
+        \"l1020101\": [{ \"elementId\": \"c1000101\", \"plugId\": \"p1000101e\" }, { \"elementId\": \"c1000201\", \"plugId\": \"p1000201s\" }],
+        \"b1020101\": [{ \"elementId\": \"c1000501\", \"plugId\": \"p1000501s\" }]
+      }
+    },
+    \"e10003a1\": {
+      \"id\": \"e10003a1\", \"elementType\": \"Icon\", \"sourceUuBmlStencil\": \"uupfinance\", \"uuBmlIconCode\": \"paymentCard\",
+      \"position\": { \"x\": 50, \"y\": 550 }, \"uuIdentity\": null, \"text\": \"MFRC522 (SPI1)\", \"searchKey\": \"\",
+      \"textHidden\": false, \"textWidth\": 192, \"importance\": \"normal\", \"plural\": false, \"state\": {}, \"label\": {},
+      \"topPointList\": [\"t1030101\",\"t1030102\",\"t1030103\",\"t1030104\",\"t1030105\",\"t1030106\",\"t1030107\",\"t1030108\",\"t1030109\"],
+      \"rightPointList\": [\"r1030101\",\"r1030102\",\"r1030103\",\"r1030104\",\"r1030105\",\"r1030106\",\"r1030107\",\"r1030108\",\"r1030109\"],
+      \"leftPointList\": [\"l1030101\",\"l1030102\",\"l1030103\",\"l1030104\",\"l1030105\",\"l1030106\",\"l1030107\",\"l1030108\",\"l1030109\"],
+      \"bottomPointList\": [\"b1030101\",\"b1030102\",\"b1030103\",\"b1030104\",\"b1030105\",\"b1030106\",\"b1030107\",\"b1030108\",\"b1030109\"],
+      \"textBackgroundVisible\": false,
+      \"pluggedSocketsMap\": { \"t1030101\": [{ \"elementId\": \"c1000301\", \"plugId\": \"p1000301e\" }] }
+    },
+    \"e10004a1\": {
+      \"id\": \"e10004a1\", \"elementType\": \"Icon\", \"sourceUuBmlStencil\": \"uucloudoperationregistry\", \"uuBmlIconCode\": \"lock\",
+      \"position\": { \"x\": 350, \"y\": 550 }, \"uuIdentity\": null, \"text\": \"Servo (TIM2 PWM)\", \"searchKey\": \"\",
+      \"textHidden\": false, \"textWidth\": 192, \"importance\": \"normal\", \"plural\": false, \"state\": {}, \"label\": {},
+      \"topPointList\": [\"t1040101\",\"t1040102\",\"t1040103\",\"t1040104\",\"t1040105\",\"t1040106\",\"t1040107\",\"t1040108\",\"t1040109\"],
+      \"rightPointList\": [\"r1040101\",\"r1040102\",\"r1040103\",\"r1040104\",\"r1040105\",\"r1040106\",\"r1040107\",\"r1040108\",\"r1040109\"],
+      \"leftPointList\": [\"l1040101\",\"l1040102\",\"l1040103\",\"l1040104\",\"l1040105\",\"l1040106\",\"l1040107\",\"l1040108\",\"l1040109\"],
+      \"bottomPointList\": [\"b1040101\",\"b1040102\",\"b1040103\",\"b1040104\",\"b1040105\",\"b1040106\",\"b1040107\",\"b1040108\",\"b1040109\"],
+      \"textBackgroundVisible\": false,
+      \"pluggedSocketsMap\": { \"t1040101\": [{ \"elementId\": \"c1000401\", \"plugId\": \"p1000401e\" }] }
+    },
+    \"e10005a1\": {
+      \"id\": \"e10005a1\", \"elementType\": \"Icon\", \"sourceUuBmlStencil\": \"uubmlitstuff\", \"uuBmlIconCode\": \"gateway\",
+      \"position\": { \"x\": 700, \"y\": 550 }, \"uuIdentity\": null, \"text\": \"LoRa-E5 (USART1+DMA)\", \"searchKey\": \"\",
+      \"textHidden\": false, \"textWidth\": 192, \"importance\": \"normal\", \"plural\": false, \"state\": {}, \"label\": {},
+      \"topPointList\": [\"t1050101\",\"t1050102\",\"t1050103\",\"t1050104\",\"t1050105\",\"t1050106\",\"t1050107\",\"t1050108\",\"t1050109\"],
+      \"rightPointList\": [\"r1050101\",\"r1050102\",\"r1050103\",\"r1050104\",\"r1050105\",\"r1050106\",\"r1050107\",\"r1050108\",\"r1050109\"],
+      \"leftPointList\": [\"l1050101\",\"l1050102\",\"l1050103\",\"l1050104\",\"l1050105\",\"l1050106\",\"l1050107\",\"l1050108\",\"l1050109\"],
+      \"bottomPointList\": [\"b1050101\",\"b1050102\",\"b1050103\",\"b1050104\",\"b1050105\",\"b1050106\",\"b1050107\",\"b1050108\",\"b1050109\"],
+      \"textBackgroundVisible\": false,
+      \"pluggedSocketsMap\": {
+        \"t1050101\": [{ \"elementId\": \"c1000501\", \"plugId\": \"p1000501e\" }],
+        \"r1050101\": [{ \"elementId\": \"c1000601\", \"plugId\": \"p1000601s\" }]
+      }
+    },
+    \"e10006a1\": {
+      \"id\": \"e10006a1\", \"elementType\": \"Icon\", \"sourceUuBmlStencil\": \"uubmlitstuff\", \"uuBmlIconCode\": \"gateway\",
+      \"position\": { \"x\": 1050, \"y\": 550 }, \"uuIdentity\": null, \"text\": \"Gateway\", \"searchKey\": \"\",
+      \"textHidden\": false, \"textWidth\": 152, \"importance\": \"objective\", \"plural\": false, \"state\": {}, \"label\": {},
+      \"topPointList\": [\"t1060101\",\"t1060102\",\"t1060103\",\"t1060104\",\"t1060105\",\"t1060106\",\"t1060107\",\"t1060108\",\"t1060109\"],
+      \"rightPointList\": [\"r1060101\",\"r1060102\",\"r1060103\",\"r1060104\",\"r1060105\",\"r1060106\",\"r1060107\",\"r1060108\",\"r1060109\"],
+      \"leftPointList\": [\"l1060101\",\"l1060102\",\"l1060103\",\"l1060104\",\"l1060105\",\"l1060106\",\"l1060107\",\"l1060108\",\"l1060109\"],
+      \"bottomPointList\": [\"b1060101\",\"b1060102\",\"b1060103\",\"b1060104\",\"b1060105\",\"b1060106\",\"b1060107\",\"b1060108\",\"b1060109\"],
+      \"textBackgroundVisible\": false,
+      \"pluggedSocketsMap\": { \"l1060101\": [{ \"elementId\": \"c1000601\", \"plugId\": \"p1000601e\" }] }
+    },
+    \"c1000101\": {
+      \"id\": \"c1000101\", \"elementType\": \"Connector\", \"searchKey\": \"\",
+      \"plugMap\": {
+        \"p1000101s\": { \"id\": \"p1000101s\", \"position\": { \"x\": 392, \"y\": 332 }, \"elementId\": \"e10001a1\", \"socketId\": \"r1010101\" },
+        \"p1000101e\": { \"id\": \"p1000101e\", \"position\": { \"x\": 700, \"y\": 332 }, \"elementId\": \"e10002a1\", \"socketId\": \"l1020101\" }
+      },
+      \"socketMap\": {}, \"middlePointList\": [], \"importance\": \"normal\", \"lineStyle\": \"solid\", \"relationType\": \"general\",
+      \"startPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000101s\", \"pointer\": null },
+      \"endPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000101e\", \"pointer\": \"general\" },
+      \"label\": \"q_tx: card_event_t\", \"labelPosition\": 0
+    },
+    \"c1000201\": {
+      \"id\": \"c1000201\", \"elementType\": \"Connector\", \"searchKey\": \"\",
+      \"plugMap\": {
+        \"p1000201s\": { \"id\": \"p1000201s\", \"position\": { \"x\": 700, \"y\": 372 }, \"elementId\": \"e10002a1\", \"socketId\": \"l1020101\" },
+        \"p1000201e\": { \"id\": \"p1000201e\", \"position\": { \"x\": 392, \"y\": 372 }, \"elementId\": \"e10001a1\", \"socketId\": \"r1010101\" }
+      },
+      \"socketMap\": {}, \"middlePointList\": [], \"importance\": \"normal\", \"lineStyle\": \"solid\", \"relationType\": \"general\",
+      \"startPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000201s\", \"pointer\": null },
+      \"endPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000201e\", \"pointer\": \"general\" },
+      \"label\": \"q_auth_resp\", \"labelPosition\": 1
+    },
+    \"c1000301\": {
+      \"id\": \"c1000301\", \"elementType\": \"Connector\", \"searchKey\": \"\",
+      \"plugMap\": {
+        \"p1000301s\": { \"id\": \"p1000301s\", \"position\": { \"x\": 232, \"y\": 396 }, \"elementId\": \"e10001a1\", \"socketId\": \"b1010101\" },
+        \"p1000301e\": { \"id\": \"p1000301e\", \"position\": { \"x\": 130, \"y\": 550 }, \"elementId\": \"e10003a1\", \"socketId\": \"t1030101\" }
+      },
+      \"socketMap\": {}, \"middlePointList\": [], \"importance\": \"normal\", \"lineStyle\": \"solid\", \"relationType\": \"general\",
+      \"startPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000301s\", \"pointer\": null },
+      \"endPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000301e\", \"pointer\": \"general\" },
+      \"label\": \"reads UID\", \"labelPosition\": 0
+    },
+    \"c1000401\": {
+      \"id\": \"c1000401\", \"elementType\": \"Connector\", \"searchKey\": \"\",
+      \"plugMap\": {
+        \"p1000401s\": { \"id\": \"p1000401s\", \"position\": { \"x\": 296, \"y\": 396 }, \"elementId\": \"e10001a1\", \"socketId\": \"b1010102\" },
+        \"p1000401e\": { \"id\": \"p1000401e\", \"position\": { \"x\": 430, \"y\": 550 }, \"elementId\": \"e10004a1\", \"socketId\": \"t1040101\" }
+      },
+      \"socketMap\": {}, \"middlePointList\": [], \"importance\": \"normal\", \"lineStyle\": \"solid\", \"relationType\": \"general\",
+      \"startPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000401s\", \"pointer\": null },
+      \"endPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000401e\", \"pointer\": \"general\" },
+      \"label\": \"drives lock\", \"labelPosition\": 0
+    },
+    \"c1000501\": {
+      \"id\": \"c1000501\", \"elementType\": \"Connector\", \"searchKey\": \"\",
+      \"plugMap\": {
+        \"p1000501s\": { \"id\": \"p1000501s\", \"position\": { \"x\": 796, \"y\": 396 }, \"elementId\": \"e10002a1\", \"socketId\": \"b1020101\" },
+        \"p1000501e\": { \"id\": \"p1000501e\", \"position\": { \"x\": 796, \"y\": 550 }, \"elementId\": \"e10005a1\", \"socketId\": \"t1050101\" }
+      },
+      \"socketMap\": {}, \"middlePointList\": [], \"importance\": \"normal\", \"lineStyle\": \"solid\", \"relationType\": \"general\",
+      \"startPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000501s\", \"pointer\": null },
+      \"endPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000501e\", \"pointer\": \"general\" },
+      \"label\": \"AT commands\", \"labelPosition\": 0
+    },
+    \"c1000601\": {
+      \"id\": \"c1000601\", \"elementType\": \"Connector\", \"searchKey\": \"\",
+      \"plugMap\": {
+        \"p1000601s\": { \"id\": \"p1000601s\", \"position\": { \"x\": 892, \"y\": 580 }, \"elementId\": \"e10005a1\", \"socketId\": \"r1050101\" },
+        \"p1000601e\": { \"id\": \"p1000601e\", \"position\": { \"x\": 1050, \"y\": 580 }, \"elementId\": \"e10006a1\", \"socketId\": \"l1060101\" }
+      },
+      \"socketMap\": {}, \"middlePointList\": [], \"importance\": \"normal\", \"lineStyle\": \"solid\", \"relationType\": \"bidirectional\",
+      \"startPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000601s\", \"pointer\": \"general\" },
+      \"endPoint\": { \"pointType\": \"Plug\", \"id\": \"p1000601e\", \"pointer\": \"general\" },
+      \"label\": \"LoRa P2P 868 MHz, SF7\", \"labelPosition\": 0
+    }
+  },
+  \"elementZOrderList\": [
+    \"e10001a1\", \"e10002a1\", \"e10003a1\", \"e10004a1\", \"e10005a1\", \"e10006a1\",
+    \"c1000101\", \"c1000201\", \"c1000301\", \"c1000401\", \"c1000501\", \"c1000601\"
+  ]
+}"/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>Module map</h3>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"app\", \"Queues, task bodies, authorization state machine, derives device_id from MCU UID\"], \"style\": {}},
+  {\"value\": [\"protocol\", \"Wire-format structs, CRC-16/CCITT-FALSE, hex codec\"], \"style\": {}},
+  {\"value\": [\"mfrc522\", \"SPI driver, REQA + cascade-level-1 anticollision (4-byte UIDs)\"], \"style\": {}},
+  {\"value\": [\"servo\", \"TIM2 PWM wrapper; tunable locked/unlocked microsecond constants\"], \"style\": {}},
+  {\"value\": [\"lora_e5\", \"UART + circular DMA + idle-line line parser, AT driver for P2P TEST mode\"], \"style\": {}},
+  {\"value\": [\"rtc_util\", \"Unix-epoch ↔ STM32 RTC\"], \"style\": {}},
+  {\"value\": [\"watchdog\", \"Cooperative IWDG refresh (gated on per-task heartbeats)\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Module\"},
+  {\"header\": \"Responsibility\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>IPC queues</h3>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"q_tx\", \"InternalTask → CommTask\", \"card_event_t (24 B)\", \"16\"], \"style\": {}},
+  {\"value\": [\"q_auth_resp\", \"CommTask → InternalTask\", \"auth_response_t (8 B)\", \"4\"], \"style\": {}},
+  {\"value\": [\"q_lora_lines\", \"UART RX ISR → CommTask\", \"char[96]\", \"8\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Queue\"},
+  {\"header\": \"Producer → Consumer\"},
+  {\"header\": \"Item\"},
+  {\"header\": \"Depth\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><p><code>q_lora_lines</code> is fed from interrupt context — CMSIS-OS v2 routes <code>osMessageQueuePut</code> to the FromISR variant automatically.</p>"/>
+</Uu5Bricks.Section>
+
+<Uu5Bricks.Section header="State Machine" headerSeparator headerSeparatorColorScheme="blue">
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>Authorization lifecycle (InternalTask)</h3><ol><li><strong>Idle</strong> — poll MFRC522 every 100 ms.</li><li><strong>Detected</strong> — UID extracted; ignore if same UID seen &lt; 2 s ago.</li><li><strong>AwaitDecision</strong> — enqueue <code>card_event_t</code> with <code>event = REQUEST</code> and a fresh <code>seq</code>; block on <code>q_auth_resp</code> for up to 3 s.</li><li><strong>Open</strong> — on <code>decision == 1</code> with matching <code>seq</code>: unlock servo, LED on, hold for <code>open_ms</code> (or 3 s default), lock servo, LED off.</li><li><strong>Reject</strong> — on <code>decision == 0</code> or timeout: LED blinks 6 × 120 ms.</li><li><strong>Logged</strong> — enqueue a second <code>card_event_t</code> with the same <code>seq</code> and <code>event ∈ {GRANTED, DENIED, TIMEOUT}</code>; halt the card; return to Idle.</li></ol><p>Watchdog is kicked on every loop iteration and inside the unlock hold loop, so the IWDG keeps refreshing during long opens.</p><h3>LoRa transceiver lifecycle (CommTask)</h3><ol><li><strong>Booting</strong> — wait 1.5 s for LoRa-E5 boot.</li><li><strong>Configuring</strong> — <code>AT+MODE=TEST</code>, <code>AT+TEST=RFCFG,...</code>, <code>AT+TEST=RXLRPKT</code>.</li><li><strong>RX</strong> — continuous listen; <code>+TEST: RX \"...\"</code> is hex-decoded and dispatched by leading <code>msg_type</code>.</li><li><strong>Sending</strong> — when <code>q_tx</code> non-empty and not busy: issue <code>AT+TEST=TXLRPKT,&quot;...&quot;</code>, set busy.</li><li><strong>Sending → RX</strong> — on <code>+TEST: TX DONE</code>: clear busy, re-arm RX.</li></ol><h3>Happy path</h3><ol><li>User taps card → lock reads UID, allocates <code>seq = N</code>.</li><li>Lock → Gateway: <code>card_event_t {seq=N, event=REQUEST, uid, timestamp}</code>.</li><li>Gateway → Lock: <code>auth_response_t {seq=N, decision=1, open_ms=3000}</code>.</li><li>Lock unlocks servo, holds, locks again.</li><li>Lock → Gateway: <code>card_event_t {seq=N, event=GRANTED}</code>.</li></ol><p>Denied / timeout flows are identical except the second event carries <code>DENIED</code> or <code>TIMEOUT</code>. The shared <code>seq</code> lets the gateway correlate request and outcome even if frames arrive out of order.</p>"/>
+</Uu5Bricks.Section>
+
+<Uu5Bricks.Section header="Gateway Developer Guide" headerSeparator headerSeparatorColorScheme="blue">
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>RF configuration</h3><p>Both ends must run identical RF settings. The lock issues at boot:</p><pre><code>AT+MODE=TEST\nAT+TEST=RFCFG,868,SF7,125,12,15,14,ON,OFF,OFF\nAT+TEST=RXLRPKT</code></pre>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"freq\", \"868 MHz\"], \"style\": {}},
+  {\"value\": [\"SF\", \"7\"], \"style\": {}},
+  {\"value\": [\"BW\", \"125 kHz\"], \"style\": {}},
+  {\"value\": [\"TX preamble\", \"12\"], \"style\": {}},
+  {\"value\": [\"RX preamble\", \"15\"], \"style\": {}},
+  {\"value\": [\"TX power\", \"14 dBm\"], \"style\": {}},
+  {\"value\": [\"PHY CRC\", \"ON\"], \"style\": {}},
+  {\"value\": [\"IQ\", \"symmetric (OFF)\"], \"style\": {}},
+  {\"value\": [\"sync word\", \"private 0x12 (NET=OFF)\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"RFCFG field\"},
+  {\"header\": \"Value\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><p>Any deviation between the two ends breaks the link.</p><h3>Wire format</h3><ul><li>Packed structs, no compiler padding.</li><li>Little-endian multi-byte integers.</li><li>First byte = <code>msg_type</code> (dispatch).</li><li>Last 2 bytes = CRC-16/CCITT-FALSE over preceding bytes.</li><li>Sent as <strong>uppercase hex</strong> inside <code>AT+TEST=TXLRPKT=&quot;...&quot;</code> — a 24-byte struct → 48 hex chars.</li></ul><h3>card_event_t — device → gateway (msg_type 0x01, 24 B)</h3><p>Sent <strong>twice per scan</strong>: first with <code>event = REQUEST</code> (the auth request + first audit entry), then with the outcome (<code>GRANTED</code> / <code>DENIED</code> / <code>TIMEOUT</code>) and the same <code>seq</code>.</p>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"0\", \"1\", \"msg_type\", \"u8\", \"= 0x01\"], \"style\": {}},
+  {\"value\": [\"1\", \"2\", \"seq\", \"u16 LE\", \"unique per scan, both messages share it\"], \"style\": {}},
+  {\"value\": [\"3\", \"4\", \"device_id\", \"u32 LE\", \"derived from MCU UID, stable per chip\"], \"style\": {}},
+  {\"value\": [\"7\", \"4\", \"timestamp\", \"u32 LE\", \"Unix epoch UTC; 0 if RTC unset\"], \"style\": {}},
+  {\"value\": [\"11\", \"1\", \"uid_length\", \"u8\", \"currently always 4\"], \"style\": {}},
+  {\"value\": [\"12\", \"10\", \"uid\", \"u8[10]\", \"only first uid_length bytes valid\"], \"style\": {}},
+  {\"value\": [\"22\", \"1\", \"event\", \"u8\", \"see enum below\"], \"style\": {}},
+  {\"value\": [\"23\", \"2\", \"crc16\", \"u16 LE\", \"over bytes 0–22\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Off\"},
+  {\"header\": \"Sz\"},
+  {\"header\": \"Field\"},
+  {\"header\": \"Type\"},
+  {\"header\": \"Notes\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><p><strong>event</strong> values:</p>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"0\", \"REQUEST\", \"Card just tapped, awaiting decision\"], \"style\": {}},
+  {\"value\": [\"1\", \"GRANTED\", \"Decision was granted; servo opened\"], \"style\": {}},
+  {\"value\": [\"2\", \"DENIED\", \"Decision was denied; lock stayed closed\"], \"style\": {}},
+  {\"value\": [\"3\", \"TIMEOUT\", \"No response from gateway within 3 s\"], \"style\": {}},
+  {\"value\": [\"4\", \"OFFLINE\", \"Reserved (e.g. queue overflow)\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Value\"},
+  {\"header\": \"Constant\"},
+  {\"header\": \"Sent when\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>auth_response_t — gateway → device (msg_type 0x02, 8 B)</h3><p>Reply to a <code>REQUEST</code> message. Late replies (&gt; 3 s) are silently dropped by the lock.</p>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"0\", \"1\", \"msg_type\", \"u8\", \"= 0x02\"], \"style\": {}},
+  {\"value\": [\"1\", \"2\", \"seq\", \"u16 LE\", \"echo from request\"], \"style\": {}},
+  {\"value\": [\"3\", \"1\", \"decision\", \"u8\", \"0 denied, 1 granted\"], \"style\": {}},
+  {\"value\": [\"4\", \"2\", \"open_ms\", \"u16 LE\", \"open duration; 0 = device default 3000 ms; 1000–10000 recommended\"], \"style\": {}},
+  {\"value\": [\"6\", \"2\", \"crc16\", \"u16 LE\", \"over bytes 0–5\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Off\"},
+  {\"header\": \"Sz\"},
+  {\"header\": \"Field\"},
+  {\"header\": \"Type\"},
+  {\"header\": \"Notes\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>time_sync_t — gateway → device (msg_type 0x04, 7 B)</h3><p>Push to update the lock's RTC. Recommended at gateway boot, hourly, and after NTP corrections.</p>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"0\", \"1\", \"msg_type\", \"u8\", \"= 0x04\"], \"style\": {}},
+  {\"value\": [\"1\", \"4\", \"timestamp\", \"u32 LE\", \"Unix epoch UTC\"], \"style\": {}},
+  {\"value\": [\"5\", \"2\", \"crc16\", \"u16 LE\", \"over bytes 0–4\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Off\"},
+  {\"header\": \"Sz\"},
+  {\"header\": \"Field\"},
+  {\"header\": \"Type\"},
+  {\"header\": \"Notes\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><h3>CRC-16/CCITT-FALSE</h3><p>Standard parameters; any library implementation works.</p>"/>
+  <Uu5TilesBricks.Table data="<uu5json/>[
+  {\"value\": [\"Width\", \"16\"], \"style\": {}},
+  {\"value\": [\"Polynomial\", \"0x1021\"], \"style\": {}},
+  {\"value\": [\"Init\", \"0xFFFF\"], \"style\": {}},
+  {\"value\": [\"RefIn / RefOut\", \"false / false\"], \"style\": {}},
+  {\"value\": [\"XorOut\", \"0x0000\"], \"style\": {}},
+  {\"value\": [\"Check (input 123456789)\", \"0x29B1\"], \"style\": {}}
+]" columnList="<uu5json/>[
+  {\"header\": \"Param\"},
+  {\"header\": \"Value\"}
+]" stripedRows=false/>
+  <Uu5RichTextBricks.Block uu5String="<uu5string/><p>Stored little-endian at the tail of every struct: low byte first.</p><h3>Behavior</h3><h4>On REQUEST event</h4><ol><li>Verify CRC and <code>msg_type</code>; drop silently on mismatch.</li><li>Look up <code>(device_id, uid[0..uid_length])</code> in the access policy.</li><li>Reply with <code>auth_response_t</code> echoing the <code>seq</code>, within 3 seconds.</li><li>Forward upstream so the entry is logged with timestamp + decision.</li></ol><h4>On outcome event (GRANTED / DENIED / TIMEOUT)</h4><p>Authoritative audit entry of what physically happened at the door. Correlate with the earlier REQUEST by <code>seq</code> (TTL ~30 s). <code>TIMEOUT</code> is a useful monitoring signal — it means the lock didn't get your response in time.</p><h4>Time sync</h4><p>Send <code>time_sync_t</code> when the lock first appears on RF, hourly thereafter, and after gateway clock changes.</p><h4>Collisions</h4><p>The link is half-duplex and unmanaged — no MAC, no ACKs. If both ends transmit simultaneously, both frames are lost. Add a 100–500 ms random back-off on the gateway before downlinks under load. If the lock misses a response, the user re-taps and the request repeats.</p><h3>Worked example (REQUEST frame)</h3><p>UID <code>04 A2 5F 7B</code>, <code>device_id = 0xCAFEBABE</code>, <code>seq = 0x0042</code>, <code>timestamp = 1715350080</code>:</p><pre><code>01 4200 BEBAFECA 80A52066 04 04A25F7B0000000000 00 &lt;CRC&gt;</code></pre><p>(spaces for readability) — total 24 bytes, 48 hex chars. The lock sends:</p><pre><code>AT+TEST=TXLRPKT,&quot;014200BEBAFECA80A526066404A25F7B000000000000XXYY&quot;</code></pre><p>The gateway sees a matching <code>+TEST: RX &quot;...&quot;</code> line, verifies CRC, looks up the UID, replies with <code>auth_response_t {seq=0x0042, decision=1, open_ms=5000}</code>, and a few seconds later sees the matching outcome event with <code>event=GRANTED</code>.</p>"/>
+</Uu5Bricks.Section>
