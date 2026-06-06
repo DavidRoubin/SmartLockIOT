@@ -52,6 +52,24 @@
 
 /* USER CODE END FunctionPrototypes */
 
+/* Hook prototypes */
+void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
+
+/* USER CODE BEGIN 4 */
+void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
+{
+  /* Called by FreeRTOS when configCHECK_FOR_STACK_OVERFLOW is enabled and the
+   * canary at the bottom of a task's stack has been overwritten. Halts with a
+   * hard breakpoint so the debugger lands here — inspect `pcTaskName` in the
+   * Variables view to see which task overflowed. */
+  (void)xTask;
+  (void)pcTaskName;
+  __disable_irq();
+  __BKPT(0);
+  for (;;) { }
+}
+/* USER CODE END 4 */
+
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
 

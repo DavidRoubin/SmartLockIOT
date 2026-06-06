@@ -99,9 +99,12 @@ void mfrc522_init(void)
     antenna_on();
 }
 
-/* Run a TRANSCEIVE through the FIFO. send → out_buf bits returned. */
+/* Run a TRANSCEIVE through the FIFO. send → out_buf bits returned.
+ * `out_buf_max` is the caller's buffer size — prevents FIFO overruns from
+ * smashing the caller's stack when SPI returns garbage. */
 static int transceive(const uint8_t *send, uint8_t send_len,
-                      uint8_t *out_buf, uint16_t *out_bits)
+                      uint8_t *out_buf, uint8_t out_buf_max,
+                      uint16_t *out_bits)
 {
     const uint8_t irq_en   = 0x77;
     const uint8_t irq_wait = 0x30;   /* RxIRq | IdleIRq */
@@ -136,6 +139,7 @@ static int transceive(const uint8_t *send, uint8_t send_len,
     else      *out_bits = (uint16_t)(fifo * 8);
     if (fifo == 0)  fifo = 1;
     if (fifo > 16)  fifo = 16;
+    if (fifo > out_buf_max) fifo = out_buf_max;  /* prevent caller overflow */
     for (uint8_t j = 0; j < fifo; j++) out_buf[j] = read_reg(FIFODataReg);
     return status;
 }
@@ -146,7 +150,7 @@ static int request_a(uint8_t *atqa)
     uint8_t  cmd = PICC_REQIDL;
 
     write_reg(BitFramingReg, 0x07);  /* short frame: only 7 bits transmitted */
-    int s = transceive(&cmd, 1, atqa, &back_bits);
+    int s = transceive(&cmd, 1, atqa, 2, &back_bits);
     if (s != MFRC_OK)        return MFRC_NOTAG;
     if (back_bits != 0x10)   return MFRC_ERR;
     return MFRC_OK;
@@ -158,7 +162,7 @@ static int anticoll(uint8_t *uid5)
     uint16_t back_bits;
 
     write_reg(BitFramingReg, 0x00);
-    int s = transceive(cmd, 2, uid5, &back_bits);
+    int s = transceive(cmd, 2, uid5, 5, &back_bits);
     if (s != MFRC_OK) return s;
 
     uint8_t bcc = (uint8_t)(uid5[0] ^ uid5[1] ^ uid5[2] ^ uid5[3]);
@@ -187,5 +191,5 @@ void mfrc522_halt(void)
     uint8_t  cmd[2] = { PICC_HALT, 0x00 };
     uint16_t back_bits;
     uint8_t  scratch[16];
-    (void)transceive(cmd, 2, scratch, &back_bits);
+    (void)transceive(cmd, 2, scratch, 16, &back_bits);
 }

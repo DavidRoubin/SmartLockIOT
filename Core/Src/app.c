@@ -1,230 +1,309 @@
+/*
+ * Minimal bring-up build: RFID polling + LoRa AT probe.
+ *
+ *   InternalTask:
+ *     - mfrc522_init()
+ *     - poll mfrc522_read_uid() every 100 ms
+ *     - on a new UID: print "UID: XX XX XX XX", light LD3
+ *     - after ~2 s with no card: forget last UID, turn LD3 off
+ *     - refresh IWDG every iteration
+ *
+ *   CommTask:
+ *     - hard-reset the LoRa-E5 via PB0 (LORA_RST)
+ *     - every 5 s: send "AT\r\n" on USART1, dump the response on USART2
+ *
+ * USART2 is the ST-Link VCP. Open a serial terminal at 115 200 8N1.
+ * USART1 (PA9 TX / PA10 RX) goes to the LoRa-E5.
+ */
+
 #include "app.h"
 #include "main.h"
 #include "cmsis_os.h"
-#include "protocol.h"
 #include "mfrc522.h"
-#include "servo.h"
-#include "lora_e5.h"
-#include "rtc_util.h"
-#include "watchdog.h"
 #include <string.h>
 
-/* ---------------- queues ---------------- */
-/* InternalTask  --card_event_t-->     CommTask    (unified outbound stream)
- * CommTask      --auth_response_t-->  InternalTask
- * UART RX ISR   --line[LORA_LINE_MAX]--> CommTask  (LoRa-E5 line stream) */
-static osMessageQueueId_t q_tx;          /* card_event_t  outbound */
-static osMessageQueueId_t q_auth_resp;   /* auth_response_t inbound */
-static osMessageQueueId_t q_lora_lines;  /* raw AT lines from LoRa-E5 */
+extern UART_HandleTypeDef huart1;   /* LoRa-E5 link */
+extern IWDG_HandleTypeDef hiwdg;
+extern TIM_HandleTypeDef  htim2;    /* TIM2 CH1 → servo PWM on PA5 */
 
-/* Per-device id derived from the STM32 96-bit unique ID. */
-static uint32_t device_id;
+/* Servo positions in microseconds (1 CCR1 count = 1 µs at our prescaler).
+ * Tune to your servo's mechanical travel. */
+#define SERVO_LOCKED_US      1000u    /* ~0°   */
+#define SERVO_UNLOCKED_US    2000u    /* ~180° */
+#define SERVO_NEUTRAL_US     1500u    /* ~90°  */
+#define SERVO_UNLOCK_HOLD_MS 3000u    /* time the lock stays open after a scan */
 
-/* Module busy with a TX — gates the next TXLRPKT until +TEST: TX DONE arrives. */
-static volatile int lora_tx_busy;
+/* ---------- in-RAM trace buffer (add `trace_buf` to the debugger Watch) ----------
+ *
+ * Add these three to the Expressions view:
+ *
+ *   trace_buf        — the ring buffer; double-click to open as a string/array
+ *   trace_idx        — next byte the firmware will write (the "cursor")
+ *   trace_wraps      — incremented each time the buffer rolls over
+ *
+ * Newest data is always at `trace_buf[trace_idx - 1]` (mod TRACE_BUF_SIZE).
+ * Older data is everywhere else. When `trace_wraps == 0`, the buffer is filled
+ * from index 0 up to `trace_idx`; the rest is still NUL.
+ */
+#define TRACE_BUF_SIZE 2048
+volatile char     trace_buf[TRACE_BUF_SIZE];
+volatile uint32_t trace_idx;
+volatile uint32_t trace_wraps;
 
-static uint16_t next_seq(void)
+/* Mutex around the trace buffer so the two tasks don't interleave bytes. */
+static osMutexId_t trace_mutex;
+
+static void trace_write(const char *s, size_t len)
 {
-    static uint16_t seq;
-    return ++seq;
+    if (trace_mutex) osMutexAcquire(trace_mutex, osWaitForever);
+    for (size_t i = 0; i < len; i++) {
+        trace_buf[trace_idx] = s[i];
+        trace_idx++;
+        if (trace_idx >= TRACE_BUF_SIZE) {
+            trace_idx = 0;
+            trace_wraps++;
+        }
+    }
+    if (trace_mutex) osMutexRelease(trace_mutex);
 }
 
-/* ---------------- shared LED helpers ---------------- */
-static void led_on(void)     { HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_SET);   }
-static void led_off(void)    { HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_RESET); }
-static void led_toggle(void) { HAL_GPIO_TogglePin(LD3_GPIO_Port, LD3_Pin); }
+static void trace_puts(const char *s)
+{
+    trace_write(s, strlen(s));
+}
 
-/* ---------------- init ---------------- */
+/* Aliases so the existing call sites keep working. */
+#define uart_write(s, len) trace_write((s), (len))
+#define uart_puts(s)       trace_puts((s))
+
+static char hex_nibble(uint8_t n)
+{
+    return (char)(n < 10 ? '0' + n : 'A' + n - 10);
+}
+
+static void uart_print_uid(const uint8_t *uid, uint8_t len)
+{
+    /* Format: "UID: XX XX XX XX\r\n" */
+    char buf[64];
+    size_t idx = 0;
+    const char *hdr = "UID: ";
+    while (hdr[idx]) { buf[idx] = hdr[idx]; idx++; }
+    for (uint8_t i = 0; i < len && i < 10; i++) {
+        buf[idx++] = hex_nibble((uid[i] >> 4) & 0x0F);
+        buf[idx++] = hex_nibble(uid[i] & 0x0F);
+        buf[idx++] = ' ';
+    }
+    buf[idx++] = '\r';
+    buf[idx++] = '\n';
+    uart_write(buf, idx);
+}
+
+/* ---------- LED helpers ---------- */
+
+static void led_on(void)  { HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_SET);   }
+static void led_off(void) { HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_RESET); }
+
+/* ---------- Servo helpers (TIM2 CH1 PWM on PA5) ---------- */
+
+static void servo_set_us(uint16_t us)
+{
+    /* Clamp to safe range so we can never command a pulse the servo will
+     * interpret as "stall against the end-stop". */
+    if (us < 500u)  us = 500u;
+    if (us > 2500u) us = 2500u;
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, us);
+}
+
+static void servo_init(void)
+{
+    /* Park the lock closed before the PWM channel goes live, so the first
+     * pulse the servo sees is the "locked" position. */
+    servo_set_us(SERVO_LOCKED_US);
+    HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
+}
+
+static void servo_self_test(void)
+{
+    /* Visible sweep at boot — proves wiring + PWM are working before the
+     * RFID-driven motion has anything to react to. */
+    uart_puts("servo: self-test (locked → unlocked → neutral → locked)\r\n");
+    servo_set_us(SERVO_LOCKED_US);   osDelay(500);
+    servo_set_us(SERVO_UNLOCKED_US); osDelay(500);
+    servo_set_us(SERVO_NEUTRAL_US);  osDelay(500);
+    servo_set_us(SERVO_LOCKED_US);   osDelay(500);
+}
+
+/* ---------- entry points called from main.c USER CODE regions ---------- */
+
 void app_init(void)
 {
-    device_id = HAL_GetUIDw0() ^ HAL_GetUIDw1() ^ HAL_GetUIDw2();
-    if (device_id == 0) device_id = 0xDEADBEEF;
-
-    q_tx          = osMessageQueueNew(16, sizeof(card_event_t),    NULL);
-    q_auth_resp   = osMessageQueueNew(4,  sizeof(auth_response_t), NULL);
-    q_lora_lines  = osMessageQueueNew(8,  LORA_LINE_MAX,           NULL);
-
-    watchdog_init(APP_WD_TASK_TIMEOUT_MS);
+    trace_mutex = osMutexNew(NULL);
+    /* If the mutex couldn't be created we still want the build to run —
+     * trace_write checks for NULL and just skips locking. */
 }
 
-/* ---------------- UART RX hook ---------------- */
 void app_on_uart_rx_event(uint16_t size)
 {
-    lora_on_rx_event(size);
+    /* USART1 DMA RX is never armed in this build. */
+    (void)size;
 }
 
-/* ---------------- helpers ---------------- */
-static void enqueue_event(uint16_t seq,
-                          const uint8_t *uid, uint8_t uid_len,
-                          access_event_t ev)
-{
-    card_event_t evt = {0};
-    evt.msg_type   = MSG_CARD_EVENT;
-    evt.seq        = seq;
-    evt.device_id  = device_id;
-    evt.timestamp  = rtc_get_epoch();
-    evt.uid_length = uid_len;
-    memcpy(evt.uid, uid, uid_len);
-    evt.event      = (uint8_t)ev;
-    osMessageQueuePut(q_tx, &evt, 0, 0);
-}
+/* =========================================================================
+ *  InternalTask — RFID polling
+ * ========================================================================= */
 
-/* ---------------- InternalTask ---------------- */
 void app_internal_task(void)
 {
+    uart_puts("\r\n--- SmartLock RFID + servo test ---\r\n");
+
+    /* Servo first so the lock is in a defined position before anything else. */
     servo_init();
+    servo_self_test();
+
     mfrc522_init();
+    uart_puts("mfrc522: init done, polling...\r\n");
+
     led_off();
 
-    uint8_t  last_uid[PROTOCOL_UID_MAX_LEN];
+    uint8_t  last_uid[10] = {0};
     uint8_t  last_uid_len = 0;
-    uint32_t last_uid_tick = 0;
+    uint32_t miss_count   = 0;
 
     for (;;) {
-        watchdog_kick(WD_TASK_INTERNAL);
-        watchdog_service();
-
-        uint8_t uid[PROTOCOL_UID_MAX_LEN];
+        uint8_t uid[10];
         uint8_t uid_len = 0;
 
         if (mfrc522_read_uid(uid, &uid_len) == 0) {
-            uint32_t now = osKernelGetTickCount();
-            int duplicate = (uid_len == last_uid_len)
-                         && (memcmp(uid, last_uid, uid_len) == 0)
-                         && ((now - last_uid_tick) < pdMS_TO_TICKS(2000));
+            led_on();
+            miss_count = 0;
 
-            if (!duplicate) {
+            int is_new = (uid_len != last_uid_len) ||
+                         (memcmp(uid, last_uid, uid_len) != 0);
+            if (is_new) {
+                uart_print_uid(uid, uid_len);
                 memcpy(last_uid, uid, uid_len);
-                last_uid_len  = uid_len;
-                last_uid_tick = now;
+                last_uid_len = uid_len;
 
-                uint16_t seq = next_seq();
+                /* End-to-end demo: unlock, hold for a few seconds, relock.
+                 * In the final firmware this gate will be controlled by the
+                 * gateway's auth_response_t, not by the mere fact a card was
+                 * tapped — but for bench-testing this proves the chain. */
+                uart_puts("servo: UNLOCKED\r\n");
+                servo_set_us(SERVO_UNLOCKED_US);
 
-                /* 1. Send REQUEST event — also serves as the audit "tap" log. */
-                enqueue_event(seq, uid, uid_len, EVENT_REQUEST);
-
-                /* 2. Block on backend decision. */
-                auth_response_t resp = {0};
-                access_event_t  ev   = EVENT_TIMEOUT;
-                uint32_t        open_ms = APP_DEFAULT_OPEN_MS;
-
-                osStatus_t s = osMessageQueueGet(q_auth_resp, &resp, NULL,
-                                                 pdMS_TO_TICKS(APP_AUTH_TIMEOUT_MS));
-                if (s == osOK && resp.seq == seq) {
-                    if (resp.decision == 1) {
-                        ev = EVENT_GRANTED;
-                        if (resp.open_ms) open_ms = resp.open_ms;
-                    } else {
-                        ev = EVENT_DENIED;
-                    }
+                /* Slice the hold so the IWDG keeps getting refreshed. */
+                for (uint32_t held = 0; held < SERVO_UNLOCK_HOLD_MS; held += 100) {
+                    HAL_IWDG_Refresh(&hiwdg);
+                    osDelay(100);
                 }
 
-                /* 3. Drive lock + LED. */
-                if (ev == EVENT_GRANTED) {
-                    led_on();
-                    servo_unlock();
-                    uint32_t end = osKernelGetTickCount() + pdMS_TO_TICKS(open_ms);
-                    while ((int32_t)(end - osKernelGetTickCount()) > 0) {
-                        watchdog_kick(WD_TASK_INTERNAL);
-                        watchdog_service();
-                        osDelay(pdMS_TO_TICKS(100));
-                    }
-                    servo_lock();
-                    led_off();
-                } else {
-                    for (int i = 0; i < 6; i++) {
-                        led_toggle();
-                        osDelay(pdMS_TO_TICKS(120));
-                    }
-                    led_off();
+                servo_set_us(SERVO_LOCKED_US);
+                uart_puts("servo: LOCKED\r\n");
+            }
+            mfrc522_halt();
+        } else {
+            if (++miss_count > 20) {
+                if (last_uid_len) {
+                    uart_puts("mfrc522: card removed\r\n");
+                    last_uid_len = 0;
                 }
-
-                /* 4. Send outcome event with the same seq. */
-                enqueue_event(seq, uid, uid_len, ev);
-
-                mfrc522_halt();
+                led_off();
+                miss_count = 0;
             }
         }
 
-        osDelay(pdMS_TO_TICKS(100));
+        HAL_IWDG_Refresh(&hiwdg);
+        osDelay(100);
     }
 }
 
-/* ---------------- CommTask ---------------- */
-static void handle_lora_line(const char *line)
+/* =========================================================================
+ *  CommTask — LoRa-E5 AT probe
+ * ========================================================================= */
+
+static void lora_reset(void)
 {
-    /* TX completion event — re-arm continuous RX so we can hear the gateway. */
-    if (strstr(line, "+TEST: TX DONE") || strstr(line, "+TEST: TXDONE")) {
-        lora_tx_busy = 0;
-        lora_p2p_rx();
-        return;
+    /* LORA_RST is active low. Default state in main.c is high (released). */
+    HAL_GPIO_WritePin(LORA_RST_GPIO_Port, LORA_RST_Pin, GPIO_PIN_RESET);
+    osDelay(50);
+    HAL_GPIO_WritePin(LORA_RST_GPIO_Port, LORA_RST_Pin, GPIO_PIN_SET);
+    osDelay(500);   /* Seeed module boot-up time, then it's ready for AT. */
+}
+
+/* Send `cmd` then read whatever the module emits, up to `timeout_ms` or until
+ * an idle line is detected. Returns bytes received (0 on no-response). */
+static size_t lora_at(const char *cmd, uint8_t *rx, size_t rx_max,
+                      uint32_t timeout_ms)
+{
+    /* Wipe any stale UART error flags (overrun/frame/noise/parity/idle) and
+     * the receive state — otherwise HAL_UARTEx_ReceiveToIdle bails out
+     * immediately with 0 bytes when ORE is left over from the previous call. */
+    __HAL_UART_CLEAR_FLAG(&huart1, UART_CLEAR_OREF | UART_CLEAR_FEF
+                                 | UART_CLEAR_NEF  | UART_CLEAR_PEF
+                                 | UART_CLEAR_IDLEF);
+    huart1.ErrorCode = HAL_UART_ERROR_NONE;
+    huart1.RxState   = HAL_UART_STATE_READY;
+
+    /* Drain any byte already sitting in the data register so it doesn't get
+     * prepended to the next response. */
+    while (__HAL_UART_GET_FLAG(&huart1, UART_FLAG_RXNE)) {
+        (void)huart1.Instance->RDR;
     }
 
-    /* Inbound P2P frame:
-     *   +TEST: RX "0102…"
-     * Some firmware versions emit a metadata line first
-     *   +TEST: LEN:N, RSSI:-X, SNR:Y
-     * which we ignore. */
-    const char *rx = strstr(line, "RX \"");
-    if (!rx) return;
-    rx += 4;
-    const char *end = strchr(rx, '"');
-    if (!end || end == rx) return;
+    HAL_UART_Transmit(&huart1, (uint8_t *)cmd, (uint16_t)strlen(cmd), 200);
 
-    uint8_t bin[64];
-    int bin_len = protocol_from_hex(rx, (size_t)(end - rx), bin, sizeof(bin));
-    if (bin_len < 1) return;
+    uint16_t got = 0;
+    /* Polling variant of ReceiveToIdle — blocks the task but uses no DMA / IT,
+     * which keeps this test self-contained. */
+    HAL_UARTEx_ReceiveToIdle(&huart1, rx, (uint16_t)(rx_max - 1), &got,
+                             timeout_ms);
+    rx[got] = '\0';
+    return got;
+}
 
-    switch (bin[0]) {
-    case MSG_AUTH_RESPONSE: {
-        auth_response_t resp;
-        if (protocol_unpack_auth_response(bin, (size_t)bin_len, &resp) == 0) {
-            osMessageQueuePut(q_auth_resp, &resp, 0, 0);
+static void lora_dump_response(const uint8_t *rx, size_t len)
+{
+    /* Prefix each non-empty line with "LoRa> " and strip stray \r so the
+     * terminal output is readable. */
+    uart_puts("LoRa> ");
+    size_t line_start = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (rx[i] == '\r') continue;
+        if (rx[i] == '\n') {
+            if (i > line_start) {
+                uart_write((const char *)&rx[line_start], i - line_start);
+            }
+            uart_puts("\r\n");
+            line_start = i + 1;
+            if (line_start < len) uart_puts("LoRa> ");
         }
-        break;
     }
-    case MSG_TIME_SYNC: {
-        time_sync_t ts;
-        if (protocol_unpack_time_sync(bin, (size_t)bin_len, &ts) == 0) {
-            rtc_set_epoch(ts.timestamp);
-        }
-        break;
-    }
-    default:
-        break;
+    if (line_start < len) {
+        uart_write((const char *)&rx[line_start], len - line_start);
+        uart_puts("\r\n");
     }
 }
 
 void app_comm_task(void)
 {
-    /* Let the LoRa-E5 finish booting before we hammer it with AT commands. */
-    osDelay(pdMS_TO_TICKS(1500));
-    lora_init(q_lora_lines);
+    osDelay(2000);   /* let the RFID side finish booting and printing */
 
-    watchdog_kick(WD_TASK_COMM);
-    (void)lora_p2p_setup(q_lora_lines, 5000);
-    watchdog_kick(WD_TASK_COMM);
+    uart_puts("\r\n--- LoRa-E5 test ---\r\n");
+    uart_puts("LoRa: resetting module...\r\n");
+    lora_reset();
+    uart_puts("LoRa: probing with AT every 5 s\r\n");
 
-    static char    line_buf[LORA_LINE_MAX];
-    static uint8_t tx_buf[64];
-    card_event_t   evt;
+    uint8_t rx_buf[128];
 
     for (;;) {
-        watchdog_kick(WD_TASK_COMM);
-
-        /* 1. Drain any pending RX lines (handles +TEST:TX DONE and +TEST:RX). */
-        while (osMessageQueueGet(q_lora_lines, line_buf, NULL, 0) == osOK) {
-            handle_lora_line(line_buf);
+        size_t n = lora_at("AT\r\n", rx_buf, sizeof(rx_buf), 2000);
+        if (n == 0) {
+            uart_puts("NO_RESPONSE\r\n");
+        } else {
+            lora_dump_response(rx_buf, n);
         }
 
-        /* 2. If radio is idle and we have outbound, transmit. */
-        if (!lora_tx_busy &&
-            osMessageQueueGet(q_tx, &evt, NULL, 0) == osOK) {
-            size_t n = protocol_pack_card_event(&evt, tx_buf);
-            lora_tx_busy = 1;
-            lora_p2p_tx(tx_buf, n);
-        }
-
-        osDelay(pdMS_TO_TICKS(50));
+        /* Sleep in 1-second slices so the RFID side keeps refreshing IWDG. */
+        for (int i = 0; i < 1; i++) osDelay(1000);
     }
 }

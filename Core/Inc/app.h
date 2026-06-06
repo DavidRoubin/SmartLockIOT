@@ -3,24 +3,17 @@
 
 #include <stdint.h>
 
-/* Default unlock dwell time when the backend's open_ms field is 0. */
-#define APP_DEFAULT_OPEN_MS    3000u
-
-/* Per-task watchdog timeout. Hardware IWDG is ~8 s; kicks must come faster. */
-#define APP_WD_TASK_TIMEOUT_MS 4000u
-
-/* Auth wait — how long InternalTask blocks for a backend response.
- * Must be < APP_WD_TASK_TIMEOUT_MS. */
-#define APP_AUTH_TIMEOUT_MS    3000u
-
-/* Called from main()'s USER CODE BEGIN 2, before the kernel starts. */
+/* Minimal RFID-only test build.
+ *
+ * - app_init() is empty; no queues, no watchdog, no LoRa.
+ * - app_internal_task() owns the MFRC522 + LD3 + USART2 trace.
+ * - app_comm_task() is an idle sleep so the second task body still exists
+ *   (the .ioc still declares it; deleting it would require regenerating).
+ * - app_on_uart_rx_event() is a no-op (USART1 DMA RX is never started).
+ */
 void app_init(void);
-
-/* Bodies wired to CubeMX's StartInternalTask / StartCommTask. */
 void app_internal_task(void);
 void app_comm_task(void);
-
-/* UART RX event hook — call from HAL_UARTEx_RxEventCallback. */
 void app_on_uart_rx_event(uint16_t size);
 
 #endif /* APP_H */

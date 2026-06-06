@@ -60,14 +60,14 @@ DMA_HandleTypeDef hdma_usart1_tx;
 osThreadId_t InternalTaskHandle;
 const osThreadAttr_t InternalTask_attributes = {
   .name = "InternalTask",
-  .stack_size = 128 * 4,
+  .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for CommTask */
 osThreadId_t CommTaskHandle;
 const osThreadAttr_t CommTask_attributes = {
   .name = "CommTask",
-  .stack_size = 128 * 4,
+  .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* USER CODE BEGIN PV */
@@ -121,7 +121,14 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  /* Route configurable faults to their own handlers instead of escalating to
+   * HardFault — gives us BusFault_Handler / UsageFault_Handler / MemManage_Handler
+   * breakpoints that aren't subject to the HardFault lockup rules. */
+  SCB->SHCSR |= SCB_SHCSR_BUSFAULTENA_Msk
+              | SCB_SHCSR_MEMFAULTENA_Msk
+              | SCB_SHCSR_USGFAULTENA_Msk;
+  /* Trap divide-by-zero and unaligned accesses so we see them clearly. */
+  SCB->CCR   |= SCB_CCR_DIV_0_TRP_Msk | SCB_CCR_UNALIGN_TRP_Msk;
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -135,7 +142,7 @@ int main(void)
   MX_IWDG_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  app_init();
+
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -154,7 +161,9 @@ int main(void)
   /* USER CODE END RTOS_TIMERS */
 
   /* USER CODE BEGIN RTOS_QUEUES */
-  /* add queues, ... */
+  /* Queue creation needs the kernel initialised — must run AFTER
+     osKernelInitialize() and BEFORE the tasks are spawned. */
+  app_init();
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -369,7 +378,7 @@ static void MX_SPI1_Init(void)
   hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi1.Init.CLKPhase = SPI_PHASE_1EDGE;
   hspi1.Init.NSS = SPI_NSS_SOFT;
-  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16;
+  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_256;
   hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi1.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;

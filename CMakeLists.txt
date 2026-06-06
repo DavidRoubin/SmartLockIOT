@@ -43,14 +43,12 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 # Add sources to executable
+# Minimal RFID-test build. Other modules (servo, lora_e5, protocol, watchdog,
+# rtc_util) are archived under _archive/v1-full/ and will be re-added once
+# the SPI/MFRC522 path is verified.
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/app.c
-    Core/Src/protocol.c
-    Core/Src/rtc_util.c
-    Core/Src/servo.c
     Core/Src/mfrc522.c
-    Core/Src/lora_e5.c
-    Core/Src/watchdog.c
 )
 
 # Add include paths
